@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
+import process from 'node:process'
 import { chromium } from 'playwright'
+
 const origin = process.env.SITE_URL || 'http://127.0.0.1:4321'
 const article = '/posts/let-agents-finish-the-job/'
 const out = 'verification'
@@ -12,12 +14,19 @@ const errors = []
 const badResponses = []
 const decorativeFonts = []
 page.on('pageerror', error => errors.push(error.message))
-page.on('response', response => { if (response.status() >= 400 && response.url().startsWith(origin)) badResponses.push(`${response.status()} ${response.url()}`) })
-page.on('request', request => { if (/Snell|EarlySummer|STIX[-/]/i.test(request.url())) decorativeFonts.push(request.url()) })
+page.on('response', (response) => {
+  if (response.status() >= 400 && response.url().startsWith(origin))
+    badResponses.push(`${response.status()} ${response.url()}`)
+})
+page.on('request', (request) => {
+  if (/Snell|EarlySummer|STIX[-/]/i.test(request.url()))
+    decorativeFonts.push(request.url())
+})
 const checks = []
 async function load(path) {
-  const response = await page.goto(origin + path, { waitUntil: 'networkidle' })
+  const response = await page.goto(origin + path, { waitUntil: 'domcontentloaded' })
   assert.equal(response.status(), 200, path)
+  await page.locator('main').waitFor()
   await page.evaluate(() => document.fonts.ready)
 }
 try {
@@ -38,8 +47,9 @@ try {
     assert(typography.shellWidth <= 720)
     if (width <= 600) {
       assert.equal(typography.fontSize, '17px')
-      assert(Math.abs(parseFloat(typography.lineHeight) - 30.6) < 0.2)
+      assert(Math.abs(Number.parseFloat(typography.lineHeight) - 30.6) < 0.2)
     }
+    // eslint-disable-next-line unicorn/prefer-dom-node-text-content -- Playwright reads visible article text.
     const body = await page.locator('#post-content').innerText()
     assert(body.length > 2000, 'Existing long article missing')
     const toc = page.locator('details.reading-toc')
@@ -56,12 +66,13 @@ try {
     await load('/')
     assert(await page.locator(`main a[href="${article}"]`).count() > 0, 'Article entry missing')
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Home overflow')
-    if (width === 390 || width === 1440) await page.screenshot({ path: `${out}/home-${width}.png`, fullPage: true })
+    if (width === 390 || width === 1440)
+      await page.screenshot({ path: `${out}/home-${width}.png`, fullPage: true })
   }
   await page.setViewportSize({ width: 390, height: 844 })
   await page.locator('.reading-nav a[href="/about/"]').click()
   await page.waitForURL('**/about/')
-  await page.waitForLoadState('networkidle')
+  await page.locator('.reading-nav a[href="/about/"][aria-current="page"]').waitFor()
   await page.locator('#theme-toggle-button').click()
   assert(await page.evaluate(() => document.documentElement.classList.contains('dark')))
   await page.locator('.reading-nav a[href="/tags/"]').click()
@@ -77,8 +88,10 @@ try {
   await page.screenshot({ path: `${out}/code-390.png` })
   // Synthetic long code and wide table test; never saved into article content.
   await page.evaluate(() => {
-    const pre = document.createElement('pre'); pre.textContent = 'long_line '.repeat(70)
-    const table = document.createElement('table'); const tr = table.insertRow()
+    const pre = document.createElement('pre')
+    pre.textContent = 'long_line '.repeat(70)
+    const table = document.createElement('table')
+    const tr = table.insertRow()
     for (let i = 0; i < 10; i++) tr.insertCell().textContent = '很宽的技术表格列'
     document.querySelector('#post-content').append(pre, table)
   })
@@ -88,6 +101,7 @@ try {
   assert.deepEqual(badResponses, [], 'Broken local resources')
   await writeFile(`${out}/reading-checks.json`, JSON.stringify({ status: 'pass', checks, navigation: 'pass', theme: 'pass', wideContent: 'pass', decorativeFonts, errors, badResponses }, null, 2))
   console.log('Chinese reading checks passed at six widths, including the real Agent article.')
-} finally {
+}
+finally {
   await browser.close()
 }

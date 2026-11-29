@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -64,7 +64,7 @@ jobs:
             sleep 1
           done
           agent-browser open http://127.0.0.1:4321/
-          agent-browser wait --load networkidle
+          agent-browser wait 'main h1'
           agent-browser snapshot -i | tee verification/home-snapshot.txt
           agent-browser set viewport 1440 1000
           agent-browser screenshot verification/desktop.png
@@ -79,7 +79,7 @@ jobs:
           POST_PATH=$(cat verification/first-post.txt)
           if test -n "$POST_PATH"; then
             agent-browser open "http://127.0.0.1:4321$POST_PATH"
-            agent-browser wait --load networkidle
+            agent-browser wait 'main h1'
             agent-browser snapshot -i | tee verification/article-snapshot.txt
             agent-browser screenshot verification/article-mobile.png
             agent-browser eval 'if (!document.querySelector("main h1")) throw new Error("Article heading missing"); if (document.documentElement.scrollWidth > innerWidth + 1) throw new Error("Article overflow"); "Article OK"'
@@ -87,7 +87,7 @@ jobs:
           agent-browser open http://127.0.0.1:4321/
           agent-browser eval 'const link = document.querySelector("nav a[href=\"/about/\"]"); if (!link) throw new Error("About navigation missing"); link.click();'
           agent-browser wait --url '**/about/'
-          agent-browser wait --load networkidle
+          agent-browser wait '.reading-nav a[href="/about/"][aria-current="page"]'
           agent-browser eval 'if (!document.querySelector("main")?.textContent.trim()) throw new Error("About page missing"); "Navigation OK"'
           agent-browser errors | tee verification/browser-errors.txt
           agent-browser close

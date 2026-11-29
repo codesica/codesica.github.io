@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -43,7 +43,7 @@ jobs:
           trap 'kill "$SERVER_PID" || true; agent-browser close || true' EXIT
           for n in $(seq 1 20); do curl -sf http://127.0.0.1:4321/ > /dev/null && break; sleep 1; done
           agent-browser open http://127.0.0.1:4321/posts/let-agents-finish-the-job/
-          agent-browser wait --load networkidle
+          agent-browser wait '#post-content p'
           agent-browser set viewport 390 844
           agent-browser snapshot -i > verification/reading-snapshot.txt
           agent-browser screenshot verification/agent-browser-article.png
